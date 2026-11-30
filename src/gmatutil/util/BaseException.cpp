@@ -125,32 +125,42 @@ const BaseException& BaseException::operator=(const std::string &newMessage)
 //------------------------------------------------------------------------------
 void BaseException::SetDetails(const char *details, ...)
 {
-   short    ret;
-   short    size;
+   int      ret;
+   size_t   size;
    va_list  marker;
-   char     *msgBuffer;
+   char     *msgBuffer = NULL;
 
-   size = strlen(details) + MAX_MESSAGE_LENGTH;
+   // size was a short: a details string longer than 32767 - MAX_MESSAGE_LENGTH
+   // made it negative, malloc then failed, and std::string(NULL) below was
+   // undefined behaviour.
+   size = strlen(details) + (size_t)MAX_MESSAGE_LENGTH;
 
    if ( (msgBuffer = (char *)malloc(size)) != NULL )
    {
       va_start(marker, details);
 
       #ifdef _MSC_VER  // Microsoft Visual C++
-      // _vscprintf doesn't count terminating '\0'
-      int len = _vscprintf( details, marker ) + 1;
+      // _vscprintf doesn't count terminating '\0'. It also consumes the va_list,
+      // so measure with a copy and format with the original.
+      va_list markerCopy;
+      va_copy(markerCopy, marker);
+      int len = _vscprintf( details, markerCopy ) + 1;
+      va_end(markerCopy);
+      if ((size_t)len > size)
+         len = (int)size;                 // never write past the allocation
       ret = vsprintf_s(msgBuffer, len, details, marker);
       #else
-      ret = vsprintf(msgBuffer, details, marker);
+      ret = vsnprintf(msgBuffer, size, details, marker);
       #endif
 
       if (ret < 0)
          ;   // Neg number means the call failed; should we do anything?
 
       va_end(marker);
+      msgBuffer[size-1] = '\0';           // vsnprintf already terminates; be explicit
    }
 
-   theDetails = std::string(msgBuffer);
+   theDetails = (msgBuffer != NULL) ? std::string(msgBuffer) : std::string();
    free(msgBuffer);
 }
 
