@@ -28,7 +28,7 @@
 #include "MessageInterface.hpp"
 #include <stdarg.h>              // for va_start() and va_end()
 #include <cstdlib>               // for malloc() and free() - Required for GCC 4.3
-#include <stdio.h>               // for vsprintf(), vsnprintf()
+#include <stdio.h>               // for vsnprintf()
 
 //---------------------------------
 //  static data
@@ -164,7 +164,7 @@ void MessageInterface::ShowMessage(const char *format, ...)
          for (unsigned int i=0; i<size; i++)
             msgBuffer[i] = '\0';
          va_start(args, format);
-         ret = vsprintf(msgBuffer, format, args);
+         ret = vsnprintf(msgBuffer, size, format, args);
          //LogMessage("return from vsprintf() is %d\n", ret);
          if (ret < 0)
             theMessageReceiver->ShowMessage("Unable to complete messaging");
@@ -247,7 +247,7 @@ void MessageInterface::PopupMessage(Gmat::MessageType msgType, const char *forma
          va_end(args);
          
          // if no EOL then append it
-         if (msgBuffer[ret-1] != '\n')
+         if (ret > 0 && msgBuffer[ret-1] != '\n')
          {
             if ((ret+1) < MAX_MESSAGE_LENGTH)
             {
@@ -274,7 +274,7 @@ void MessageInterface::PopupMessage(Gmat::MessageType msgType, const char *forma
          for (unsigned int i=0; i<size; i++)
             msgBuffer[i] = '\0';
          va_start(args, format);
-         ret = vsprintf(msgBuffer, format, args);
+         ret = vsnprintf(msgBuffer, size, format, args);
          if (ret < 0)
             theMessageReceiver->PopupMessage(msgType,
                   "Unable to complete messaging");
@@ -282,9 +282,13 @@ void MessageInterface::PopupMessage(Gmat::MessageType msgType, const char *forma
          {
             va_end(args);
 
-            // if no EOL then append it
-            if (msgBuffer[strlen(msgBuffer)-1] != '\n')
-               msgBuffer[strlen(msgBuffer)] = '\n';
+            // if no EOL then append it, and keep the buffer terminated
+            size_t msgLen = strlen(msgBuffer);
+            if (msgLen > 0 && msgBuffer[msgLen-1] != '\n' && msgLen + 1 < size)
+            {
+               msgBuffer[msgLen]   = '\n';
+               msgBuffer[msgLen+1] = '\0';
+            }
             theMessageReceiver->PopupMessage(msgType, std::string(msgBuffer));
          }
       }
@@ -472,18 +476,24 @@ void MessageInterface::LogMessage(const char *format, ...)
       // actual max message length is MAX_MESSAGE_LENGTH
       size = strlen(format) + MAX_MESSAGE_LENGTH;
       
-      // If allocation failes, try with smaller size
+      // If allocation failes, try with smaller size, and remember how much was
+      // actually allocated: the loop below used to zero `size` bytes into the
+      // 10000-byte fallback buffer.
+      size_t allocated = size;
       if ( (msgBuffer = (char *)malloc(size)) == NULL)
-         msgBuffer = (char *)malloc(10000);
+      {
+         allocated = 10000;
+         msgBuffer = (char *)malloc(allocated);
+      }
       
       //if ( (msgBuffer = (char *)malloc(size)) != NULL )
       if (msgBuffer != NULL )
       {
-         for (size_t i=0; i<size; i++)
+         for (size_t i=0; i<allocated; i++)
             msgBuffer[i] = '\0';
          va_start(args, format);
-         ret = vsprintf(msgBuffer, format, args);
-         if (ret < 0) // vsprintf failed
+         ret = vsnprintf(msgBuffer, allocated, format, args);
+         if (ret < 0) // vsnprintf failed
             theMessageReceiver->LogMessage("Unable to complete messaging\n");
          else
          {
@@ -572,7 +582,7 @@ void MessageInterface::PutMessage(const char *format, ...)
          for (size_t i=0; i<size; i++)
             msgBuffer[i] = '\0';
          va_start(args, format);
-         ret = vsprintf(msgBuffer, format, args);
+         ret = vsnprintf(msgBuffer, size, format, args);
          if (ret < 0) // vsprintf failed
             theMessageReceiver->PutMessage("Unable to complete messaging\n");
          else

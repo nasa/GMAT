@@ -30,7 +30,7 @@
 #include "APIMessageReceiver.hpp"
 
 #include <stdarg.h>                // for va_start(), va_end()
-#include <stdio.h>                 // for vsprintf()
+#include <stdio.h>                 // for vsnprintf()
 #include <string.h>                // for strlen()
 #include <iostream>                // for cout, endl
 #include <fstream>
@@ -113,14 +113,14 @@ void APIMessageReceiver::ShowMessage(const std::string &msg)
 //------------------------------------------------------------------------------
 void APIMessageReceiver::ShowMessage(const char *msg, ...)
 {
-   short    ret;
-   short    size;
+   int      ret;
+   size_t   size;
    va_list  marker;
    char     *msgBuffer;
    
    // msg is vsprintf format
    // actual max message length is MAX_MESSAGE_LENGTH
-   size = strlen(msg) + MAX_MESSAGE_LENGTH;
+   size = strlen(msg) + (size_t)MAX_MESSAGE_LENGTH;
    
    // Note: 'new' throws an exception of type std::bad_alloc on failure.
    // (Note that if an exception is thrown, no memory will have been
@@ -133,8 +133,15 @@ void APIMessageReceiver::ShowMessage(const char *msg, ...)
 
    // Process the message
    va_start(marker, msg);
-   ret = vsprintf(msgBuffer, msg, marker);
+   // vsnprintf keeps the write inside the allocation. It returns the length the
+   // message would have had, so clamp it before msgBuffer is read as a string.
+   ret = vsnprintf(msgBuffer, size, msg, marker);
    va_end(marker);
+   if (ret < 0)
+      ret = 0;
+   else if ((size_t)ret >= size)
+      ret = (int)(size - 1);
+   msgBuffer[ret] = '\0';
    
    LogMessage(std::string(msgBuffer));
    delete [] msgBuffer;
@@ -188,14 +195,14 @@ void APIMessageReceiver::PopupMessage(Gmat::MessageType msgType,
 void APIMessageReceiver::PopupMessage(Gmat::MessageType msgType,
       const char *msg, ...)
 {
-   short    ret;
-   short    size;
+   int      ret;
+   size_t   size;
    va_list  marker;
    char     *msgBuffer;
    
    // msg is vsprintf format
    // actual max message length is MAX_MESSAGE_LENGTH
-   size = strlen(msg) + MAX_MESSAGE_LENGTH;
+   size = strlen(msg) + (size_t)MAX_MESSAGE_LENGTH;
    
    // Note: 'new' throws an exception of type std::bad_alloc on failure.
    // (Note that if an exception is thrown, no memory will have been
@@ -208,12 +215,25 @@ void APIMessageReceiver::PopupMessage(Gmat::MessageType msgType,
 
    // Process the message
    va_start(marker, msg);
-   ret = vsprintf(msgBuffer, msg, marker);
+   // vsnprintf keeps the write inside the allocation. It returns the length the
+   // message would have had, so clamp it before msgBuffer is read as a string.
+   ret = vsnprintf(msgBuffer, size, msg, marker);
    va_end(marker);
+   if (ret < 0)
+      ret = 0;
+   else if ((size_t)ret >= size)
+      ret = (int)(size - 1);
+   msgBuffer[ret] = '\0';
 
-   // if no EOL then append it
-   if (msgBuffer[strlen(msgBuffer)-1] != '\n')
-       msgBuffer[strlen(msgBuffer)] = '\n';
+   // if no EOL then append it, and keep the buffer terminated: new char[] does
+   // not zero the memory, so overwriting vsprintf's '\0' with '\n' left the
+   // string unterminated and std::string(msgBuffer) read past the allocation.
+   size_t msgLen = strlen(msgBuffer);
+   if (msgLen > 0 && msgBuffer[msgLen-1] != '\n' && msgLen + 1 < size)
+   {
+      msgBuffer[msgLen]   = '\n';
+      msgBuffer[msgLen+1] = '\0';
+   }
 
    LogMessage(std::string(msgBuffer) + "\n");
    delete [] msgBuffer;
@@ -495,14 +515,14 @@ void APIMessageReceiver::LogMessage(const char *msg, ...)
 {
    if (!logEnabled) return;
 
-   short    ret;
-   short    size;
+   int      ret;
+   size_t   size;
    va_list  marker;
    char     *msgBuffer;
    
    // msg is vsprintf format
    // actual max message length is MAX_MESSAGE_LENGTH
-   size = strlen(msg) + MAX_MESSAGE_LENGTH;
+   size = strlen(msg) + (size_t)MAX_MESSAGE_LENGTH;
    
    // Note: 'new' throws an exception of type std::bad_alloc on failure.
    // (Note that if an exception is thrown, no memory will have been
@@ -515,8 +535,15 @@ void APIMessageReceiver::LogMessage(const char *msg, ...)
 
    // Process the message
    va_start(marker, msg);
-   ret = vsprintf(msgBuffer, msg, marker);
+   // vsnprintf keeps the write inside the allocation. It returns the length the
+   // message would have had, so clamp it before msgBuffer is read as a string.
+   ret = vsnprintf(msgBuffer, size, msg, marker);
    va_end(marker);
+   if (ret < 0)
+      ret = 0;
+   else if ((size_t)ret >= size)
+      ret = (int)(size - 1);
+   msgBuffer[ret] = '\0';
 
    LogMessage(std::string(msgBuffer));
    delete [] msgBuffer;
