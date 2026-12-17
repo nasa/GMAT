@@ -1166,7 +1166,7 @@ static integer c__4 = 4;
 		meso7_1.tn2[3] * meso7_1.tn2[3] / (r__1 * r__1);
 	meso7_1.tn3[0] = meso7_1.tn2[3];
     }
-    if (*alt >= zn3[0]) {
+    if (*alt > zn3[0]) {
 	goto L6;
     }
 
