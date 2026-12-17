@@ -210,7 +210,7 @@ C         Only calculate nodes if input changed
      &  *TN2(4)*TN2(4)/(PMA(1,3)*PAVGM(3))**2
         TN3(1)=TN2(4)
        ENDIF
-       IF(ALT.GE.ZN3(1)) GOTO 6
+       IF(ALT.GT.ZN3(1)) GOTO 6
 C
 C       LOWER STRATOSPHERE AND TROPOSPHERE [below ZN3(1)]
 C         Temperature at nodes and gradients at end nodes
